@@ -37,6 +37,7 @@ onmessage = async (e) => {
       if (loaded === msg.url) { postMessage({ type: "loaded" }); return; }
       const bytes = await fetchModel(msg.url);
       postMessage({ type: "status", text: "Loading the model…" });
+      loaded = null;                     // tc_load frees the previous model first
       try { M.FS.unlink("/m.gguf"); } catch (err) { /* first model */ }
       M.FS.writeFile("/m.gguf", bytes);
       const st = M.ccall("tc_load", "number", ["string"], ["/m.gguf"]);

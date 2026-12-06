@@ -40,7 +40,7 @@
   <div class="card">
     <strong>Model</strong> <span class="meta">(downloaded once, then kept by your browser)</span>
     <label class="model"><input type="radio" name="model" value="fastconformer" checked>
-      <span>Urdu FastConformer, 135 MB <small>Fastest. About 3 times faster than real time here on a laptop.</small></span></label>
+      <span>Urdu FastConformer, 135 MB <small>Fastest. About 3 times faster than real time in a browser on a desktop.</small></span></label>
     <label class="model"><input type="radio" name="model" value="gigaam">
       <span>Urdu GigaAM, 272 MB <small>More accurate, about as fast as you speak in a browser.</small></span></label>
     <progress id="progress" value="0" max="1" hidden></progress>
@@ -72,7 +72,7 @@ const MODELS = {
   gigaam: { repo: "urdu-gigaam", file: "urdu-gigaam-Q8_0.gguf" },
 };
 const MAX_SECONDS = 120;
-// ?local=1 loads the files from ./models/ (for testing before the repositories are public).
+// ?local=1 loads the files from ./models/ (for testing a change locally).
 const LOCAL = new URLSearchParams(location.search).has("local");
 const modelUrl = (k) => LOCAL ? `models/${MODELS[k].file}`
   : `https://huggingface.co/${ACCOUNT}/${MODELS[k].repo}/resolve/main/${MODELS[k].file}`;
