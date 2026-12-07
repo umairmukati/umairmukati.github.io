@@ -28,6 +28,8 @@
   footer { color: var(--muted); font-size: .9rem; }
   footer a, .lead a { color: var(--accent); }
 </style>
+<!-- Visitor analytics (GoatCounter, no cookies). Dashboard: /stats/ -->
+<script data-goatcounter="https://umairmukati.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </head>
 <body>
 <main>
@@ -79,7 +81,10 @@ const modelUrl = (k) => LOCAL ? `models/${MODELS[k].file}`
 
 const $ = (id) => document.getElementById(id);
 const worker = new Worker("worker.js");
-let busy = false, pending = null;
+let busy = false, pending = null, runModel = null;
+
+// Counts each finished transcription as an analytics event (no audio or text is sent).
+function countEvent(path) { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path, event: true }); }
 
 function setStatus(t) { $("status").textContent = t; }
 function setBusy(b) { busy = b; $("record").disabled = b; $("upload").disabled = b; }
@@ -100,6 +105,7 @@ worker.onmessage = (e) => {
     $("copy").disabled = !m.text.trim();
     $("timing").textContent = `${m.seconds.toFixed(1)} s of audio transcribed in ${m.took.toFixed(1)} s on this device.`;
     setStatus(m.text.trim() ? "Done." : "No speech recognised.");
+    countEvent(`urdu-asr/transcribe/${runModel}`);
     setBusy(false);
   } else if (m.type === "error") {
     setStatus("Error: " + m.text);
@@ -126,6 +132,7 @@ async function transcribe(arrayBuffer) {
     setStatus("Reading the audio…");
     pending = await toPcm16k(arrayBuffer);
     const key = document.querySelector('input[name="model"]:checked').value;
+    runModel = key;
     setStatus("Preparing the model…");
     worker.postMessage({ type: "load", url: modelUrl(key) });
   } catch (err) {

@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Site analytics</title>
+<style>
+  :root {
+    --ink: #1f2937; --muted: #6b7280; --faint: #9ca3af; --line: #e5e7eb; --grid: #eef0f3;
+    --bg: #f8fafc; --surface: #ffffff; --accent: #2563eb; --accent-soft: rgba(37, 99, 235, .12);
+    --bar: #93b4f5; --danger: #b42318;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 56px; }
+  h1 { font-size: 1.4rem; margin: 0; }
+  h2 { font-size: 1rem; margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+  button, input { font: inherit; }
+  button { padding: 7px 14px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  button.link { border: 0; background: none; padding: 0; color: var(--accent); }
+  a { color: var(--accent); }
+
+  /* Gate */
+  #gate { max-width: 440px; margin: 10vh auto 0; }
+  #gate input[type=password] { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; margin: 8px 0 10px; }
+  #gate .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  #gate-error { color: var(--danger); min-height: 1.4em; margin-top: 8px; }
+
+  /* Dashboard */
+  header.top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+  .filters { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .tile .label { color: var(--muted); font-size: .85rem; }
+  .tile .value { font-size: 1.75rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .chart-wrap { position: relative; }
+  svg.chart { display: block; width: 100%; height: 240px; overflow: visible; }
+  .tooltip { position: absolute; pointer-events: none; background: var(--ink); color: #fff; padding: 6px 9px; border-radius: 6px; font-size: .85rem; white-space: nowrap; transform: translate(-50%, -100%); margin-top: -10px; display: none; }
+  .tooltip b { font-variant-numeric: tabular-nums; }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: .85rem; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: middle; }
+  td.num, th.num { text-align: right; width: 90px; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover td { background: #f3f6fd; }
+  tr.selected td { background: #e8effd; }
+  .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .88rem; word-break: break-all; }
+  .title { color: var(--muted); font-size: .82rem; }
+  .barcell { width: 32%; }
+  .bar { height: 8px; border-radius: 0 4px 4px 0; background: var(--bar); min-width: 2px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } .barcell { display: none; } .tile .value { font-size: 1.3rem; } }
+  .empty { color: var(--muted); padding: 10px 0; }
+  #status { color: var(--muted); min-height: 1.4em; }
+  details summary { cursor: pointer; color: var(--muted); font-size: .88rem; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+
+  <!-- Gate: nothing is shown until a valid GoatCounter API key is entered.
+       The key is checked by GoatCounter itself, so without it the page has no data to show. -->
+  <section id="gate" class="card" hidden>
+    <h1>Site analytics</h1>
+    <p class="muted">Private page. Enter your GoatCounter API key to see visits.</p>
+    <form id="gate-form" autocomplete="off">
+      <label for="key">API key</label>
+      <input id="key" type="password" spellcheck="false" required>
+      <div class="row">
+        <label><input id="remember" type="checkbox" checked> Remember on this device</label>
+        <button class="primary" type="submit">Open</button>
+      </div>
+    </form>
+    <div id="gate-error" role="alert"></div>
+  </section>
+
+  <section id="dash" hidden>
+    <header class="top">
+      <div>
+        <h1>Site analytics</h1>
+        <div class="muted">umairmukati.github.io · unique visitors per day</div>
+      </div>
+      <div class="filters" role="group" aria-label="Date range">
+        <button data-days="7">7 days</button>
+        <button data-days="30">30 days</button>
+        <button data-days="90">90 days</button>
+        <button data-days="365">1 year</button>
+        <span style="width:8px"></span>
+        <button id="refresh" title="Reload the data">Refresh</button>
+        <button id="signout" class="link">Sign out</button>
+      </div>
+    </header>
+    <div id="status" aria-live="polite"></div>
+
+    <div class="tiles">
+      <div class="tile"><div class="label">Visitors</div><div class="value" id="t-visitors">–</div></div>
+      <div class="tile"><div class="label">Pages visited</div><div class="value" id="t-pages">–</div></div>
+      <div class="tile"><div class="label">Busiest day</div><div class="value" id="t-peak">–</div></div>
+      <div class="tile"><div class="label">Demo uses (events)</div><div class="value" id="t-events">–</div></div>
+    </div>
+
+    <div class="card">
+      <div class="chart-head">
+        <h2 id="chart-title">All pages</h2>
+        <button id="show-all" class="link" hidden>← Back to all pages</button>
+      </div>
+      <div class="chart-wrap">
+        <svg class="chart" id="chart" role="img" aria-label="Visitors per day"></svg>
+        <div class="tooltip" id="tip"></div>
+      </div>
+      <details><summary>Show as a table</summary><table id="chart-table"></table></details>
+    </div>
+
+    <div class="card">
+      <h2>Pages <span class="muted" style="font-weight:400">· click a page to see its own graph and where its visitors came from</span></h2>
+      <table>
+        <thead><tr><th>Page</th><th class="barcell"></th><th class="num">Visitors</th></tr></thead>
+        <tbody id="pages"></tbody>
+      </table>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2 id="refs-title">Where visitors came from</h2>
+        <table><tbody id="refs"></tbody></table>
+      </div>
+      <div class="card">
+        <h2>Countries</h2>
+        <table><tbody id="locations"></tbody></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Demo events</h2>
+      <table><tbody id="events"></tbody></table>
+    </div>
+  </section>
+</main>
+
+<script>
+// The GoatCounter site code: https://<CODE>.goatcounter.com. Must match the tracking tag on the pages.
+const GC_CODE = "umairmukati";
+const API = `https://${GC_CODE}.goatcounter.com/api/v0`;
+const KEY_NAME = "gc-api-key";
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+let apiKey = localStorage.getItem(KEY_NAME) || sessionStorage.getItem(KEY_NAME) || "";
+let days = Number(localStorage.getItem("gc-days")) || 30;
+let data = null;          // { hits: [...], total: {...} }
+let selected = null;      // selected path entry or null
+
+// ---------- API ----------
+class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+
+async function api(path, params = {}) {
+  const url = new URL(API + path);
+  for (const [k, v] of Object.entries(params)) {
+    if (Array.isArray(v)) v.forEach((x) => url.searchParams.append(k, x));
+    else if (v !== undefined) url.searchParams.set(k, v);
+  }
+  let res;
+  try {
+    res = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}` } });
+  } catch (e) {
+    throw new ApiError(0, "Could not reach GoatCounter. Check your connection.");
+  }
+  if (res.status === 401) throw new ApiError(401, "This API key was not accepted.");
+  if (res.status === 403) throw new ApiError(403, "This API key may not read statistics. Create a key with the “Read statistics” permission.");
+  if (res.status === 429) throw new ApiError(429, "Too many requests. Wait a minute and press Refresh.");
+  if (!res.ok) throw new ApiError(res.status, `GoatCounter returned an error (${res.status}).`);
+  return res.json();
+}
+
+function range() {
+  // Whole days in local time; GoatCounter wants times rounded to the hour.
+  const end = new Date(); end.setMinutes(0, 0, 0); end.setHours(end.getHours() + 1);
+  const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - (days - 1));
+  return { start: start.toISOString().replace(/\.\d{3}Z$/, "Z"), end: end.toISOString().replace(/\.\d{3}Z$/, "Z") };
+}
+
+async function loadAll() {
+  const r = range();
+  $("status").textContent = "Loading…";
+  const [hits, total, locations, toprefs] = await Promise.all([
+    api("/stats/hits", { ...r, limit: 100, group: "day" }),
+    api("/stats/total", r),
+    api("/stats/locations", { ...r, limit: 10 }),
+    api("/stats/toprefs", { ...r, limit: 10 }),
+  ]);
+  data = { hits: hits.hits || [], total, locations: locations.stats || [], toprefs: toprefs.stats || [] };
+  $("status").textContent = "";
+}
+
+// ---------- Gate ----------
+function showGate(msg = "") {
+  $("dash").hidden = true; $("gate").hidden = false;
+  $("gate-error").textContent = msg; $("key").focus();
+}
+
+$("gate-form").onsubmit = async (e) => {
+  e.preventDefault();
+  apiKey = $("key").value.trim();
+  $("gate-error").textContent = "Checking…";
+  try {
+    await loadAll();
+  } catch (err) {
+    apiKey = "";
+    $("gate-error").textContent = err.message;
+    return;
+  }
+  ($("remember").checked ? localStorage : sessionStorage).setItem(KEY_NAME, apiKey);
+  $("key").value = "";
+  openDash();
+};
+
+$("signout").onclick = () => {
+  localStorage.removeItem(KEY_NAME); sessionStorage.removeItem(KEY_NAME);
+  apiKey = ""; data = null; selected = null;
+  showGate("Signed out.");
+};
+
+// ---------- Dashboard ----------
+function openDash() {
+  $("gate").hidden = true; $("dash").hidden = false;
+  render();
+}
+
+document.querySelectorAll("[data-days]").forEach((b) => {
+  b.onclick = async () => {
+    days = Number(b.dataset.days); localStorage.setItem("gc-days", days);
+    await reload();
+  };
+});
+$("refresh").onclick = () => reload();
+$("show-all").onclick = () => { selected = null; render(); };
+
+async function reload() {
+  try {
+    await loadAll();
+    if (selected) selected = data.hits.find((h) => h.path_id === selected.path_id) || null;
+    render();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) { localStorage.removeItem(KEY_NAME); sessionStorage.removeItem(KEY_NAME); showGate(err.message); }
+    else $("status").textContent = err.message;
+  }
+}
+
+// Visitors per day, filling in days that have no entry so the line doesn't skip.
+function dailySeries(stats) {
+  const byDay = new Map((stats || []).map((s) => [s.day, s.daily || 0]));
+  const out = [];
+  const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (days - 1));
+  for (let i = 0; i < days; i++) {
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    out.push({ day: key, date: new Date(d), value: byDay.get(key) || 0 });
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
+function render() {
+  document.querySelectorAll("[data-days]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.days) === days)));
+  const pages = data.hits.filter((h) => !h.event);
+  const events = data.hits.filter((h) => h.event);
+
+  const siteSeries = dailySeries(data.total.stats);
+  const peak = siteSeries.reduce((m, p) => (p.value > m.value ? p : m), { value: -1 });
+  $("t-visitors").textContent = fmt(data.total.total - (data.total.total_events || 0));
+  $("t-pages").textContent = fmt(pages.length);
+  $("t-peak").textContent = peak.value > 0 ? `${fmt(peak.value)} · ${shortDate(peak.date)}` : "–";
+  $("t-events").textContent = fmt(data.total.total_events);
+
+  // Main chart: whole site, or the selected page.
+  const series = selected ? dailySeries(selected.stats) : siteSeries;
+  $("chart-title").textContent = selected ? (selected.event ? "Event: " : "Page: ") + selected.path : "All pages";
+  $("show-all").hidden = !selected;
+  drawChart(series);
+  fillChartTable(series);
+
+  // Pages table.
+  const max = Math.max(1, ...pages.map((p) => p.count));
+  const tbody = $("pages"); tbody.replaceChildren();
+  if (!pages.length) tbody.append(emptyRow(3, "No visits in this period yet."));
+  for (const p of pages) tbody.append(pathRow(p, max));
+
+  // Events table.
+  const ev = $("events"); ev.replaceChildren();
+  const emax = Math.max(1, ...events.map((p) => p.count));
+  if (!events.length) ev.append(emptyRow(3, "No demo events in this period."));
+  for (const p of events) ev.append(pathRow(p, emax));
+
+  // Countries.
+  fillList($("locations"), data.locations, "No data yet.");
+
+  // Referrers: per page if one is selected, else the site-wide top list.
+  if (selected) loadRefs(selected); else { $("refs-title").textContent = "Where visitors came from"; fillList($("refs"), data.toprefs, "No referrers yet (direct visits are not listed)."); }
+}
+
+async function loadRefs(p) {
+  $("refs-title").textContent = `Where visitors to ${p.path} came from`;
+  $("refs").replaceChildren(emptyRow(2, "Loading…"));
+  try {
+    const r = await api(`/stats/hits/${p.path_id}`, { ...range(), limit: 10 });
+    if (selected === p) fillList($("refs"), r.refs || [], "No referrers (direct visits are not listed).");
+  } catch (err) { $("refs").replaceChildren(emptyRow(2, err.message)); }
+}
+
+function pathRow(p, max) {
+  const tr = document.createElement("tr");
+  tr.className = "clickable" + (selected && selected.path_id === p.path_id ? " selected" : "");
+  const td1 = document.createElement("td");
+  const path = document.createElement("div"); path.className = "path"; path.textContent = p.path;
+  td1.append(path);
+  if (p.title) { const t = document.createElement("div"); t.className = "title"; t.textContent = p.title; td1.append(t); }
+  const td2 = document.createElement("td"); td2.className = "barcell";
+  const bar = document.createElement("div"); bar.className = "bar"; bar.style.width = `${(p.count / max) * 100}%`; td2.append(bar);
+  const td3 = document.createElement("td"); td3.className = "num"; td3.textContent = fmt(p.count);
+  tr.append(td1, td2, td3);
+  tr.onclick = () => { selected = (selected && selected.path_id === p.path_id) ? null : p; render(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  return tr;
+}
+
+function fillList(tbody, rows, emptyText) {
+  tbody.replaceChildren();
+  if (!rows.length) { tbody.append(emptyRow(2, emptyText)); return; }
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  for (const r of rows) {
+    const tr = document.createElement("tr");
+    const a = document.createElement("td"); a.textContent = r.name || "(unknown)";
+    a.style.wordBreak = "break-all";
+    const b = document.createElement("td"); b.className = "num"; b.textContent = fmt(r.count);
+    tr.append(a, b); tbody.append(tr);
+  }
+}
+
+function emptyRow(cols, text) {
+  const tr = document.createElement("tr"); const td = document.createElement("td");
+  td.colSpan = cols; td.className = "empty"; td.textContent = text; tr.append(td); return tr;
+}
+
+function shortDate(d) { return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }); }
+
+function fillChartTable(series) {
+  const t = $("chart-table"); t.replaceChildren();
+  const h = document.createElement("tr"); h.innerHTML = "<th>Day</th><th class='num'>Visitors</th>"; t.append(h);
+  for (const p of [...series].reverse()) {
+    const tr = document.createElement("tr");
+    const a = document.createElement("td"); a.textContent = p.date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    const b = document.createElement("td"); b.className = "num"; b.textContent = fmt(p.value);
+    tr.append(a, b); t.append(tr);
+  }
+}
+
+// ---------- Chart (single series: area + 2px line, recessive grid, hover crosshair) ----------
+function niceMax(v) {
+  if (v <= 4) return 4;
+  const pow = 10 ** Math.floor(Math.log10(v)); const n = v / pow;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * pow;
+}
+
+function drawChart(series) {
+  const svg = $("chart"); const tip = $("tip");
+  const W = svg.clientWidth || 800, H = svg.clientHeight || 240;
+  const m = { l: 40, r: 12, t: 12, b: 26 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const ymax = niceMax(Math.max(...series.map((p) => p.value)));
+  const x = (i) => m.l + (series.length === 1 ? iw / 2 : (i / (series.length - 1)) * iw);
+  const y = (v) => m.t + ih - (v / ymax) * ih;
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.replaceChildren();
+
+  // Grid + y labels (4 steps).
+  for (let i = 0; i <= 4; i++) {
+    const v = (ymax / 4) * i, yy = y(v);
+    svg.append(el("line", { x1: m.l, x2: W - m.r, y1: yy, y2: yy, stroke: i === 0 ? "#d1d5db" : "#eef0f3", "stroke-width": 1 }));
+    const t = el("text", { x: m.l - 8, y: yy + 4, "text-anchor": "end", "font-size": 11, fill: "#6b7280" });
+    t.textContent = fmt(Math.round(v * 10) / 10); svg.append(t);
+  }
+  // X labels: evenly spaced dates, about one per 90 px.
+  const step = Math.max(1, Math.ceil(series.length / Math.max(2, Math.min(6, Math.floor(iw / 90)))));
+  series.forEach((p, i) => {
+    if (i % step && i !== series.length - 1) return;
+    if (i !== series.length - 1 && series.length - 1 - i < step / 2) return;
+    const t = el("text", { x: x(i), y: H - 6, "text-anchor": "middle", "font-size": 11, fill: "#6b7280" });
+    t.textContent = shortDate(p.date); svg.append(t);
+  });
+
+  const pts = series.map((p, i) => `${x(i)},${y(p.value)}`);
+  svg.append(el("path", { d: `M${x(0)},${y(0)} L${pts.join(" L")} L${x(series.length - 1)},${y(0)} Z`, fill: "rgba(37,99,235,.10)" }));
+  svg.append(el("path", { d: `M${pts.join(" L")}`, fill: "none", stroke: "#2563eb", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+
+  // Hover layer.
+  const cross = el("line", { y1: m.t, y2: m.t + ih, stroke: "#9ca3af", "stroke-width": 1, "stroke-dasharray": "3 3", visibility: "hidden" });
+  const dot = el("circle", { r: 5, fill: "#2563eb", stroke: "#fff", "stroke-width": 2, visibility: "hidden" });
+  const hit = el("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "transparent" });
+  svg.append(cross, dot, hit);
+  const move = (clientX) => {
+    const box = svg.getBoundingClientRect();
+    const px = (clientX - box.left) * (W / box.width);
+    const i = Math.max(0, Math.min(series.length - 1, Math.round(((px - m.l) / iw) * (series.length - 1))));
+    const p = series[i], cx = x(i), cy = y(p.value);
+    cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", cx); dot.setAttribute("cy", cy); dot.setAttribute("visibility", "visible");
+    tip.style.display = "block";
+    tip.style.left = `${(cx / W) * box.width}px`; tip.style.top = `${(cy / H) * box.height}px`;
+    tip.replaceChildren();
+    const b = document.createElement("b"); b.textContent = fmt(p.value);
+    tip.append(b, ` visitor${p.value === 1 ? "" : "s"} · ${p.date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}`);
+  };
+  const leave = () => { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+  hit.addEventListener("mousemove", (e) => move(e.clientX));
+  hit.addEventListener("touchmove", (e) => { move(e.touches[0].clientX); e.preventDefault(); }, { passive: false });
+  hit.addEventListener("mouseleave", leave);
+  hit.addEventListener("touchend", leave);
+}
+
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => data && !$("dash").hidden && render(), 150); });
+
+// ---------- Start ----------
+(async () => {
+  if (!apiKey) return showGate();
+  try { await loadAll(); openDash(); }
+  catch (err) {
+    if (err.status === 401 || err.status === 403) { localStorage.removeItem(KEY_NAME); sessionStorage.removeItem(KEY_NAME); }
+    showGate(err.message);
+  }
+})();
+</script>
+</body>
+</html>
