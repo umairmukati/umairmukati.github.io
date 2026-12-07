@@ -64,6 +64,7 @@
 </head>
 <body>
 <main>
+  <p id="boot" class="muted" style="text-align:center;margin-top:20vh">Loading analytics…</p>
 
   <!-- Gate: nothing is shown until a valid GoatCounter API key is entered.
        The key is checked by GoatCounter itself, so without it the page has no data to show. -->
@@ -160,23 +161,41 @@ let selected = null;      // selected path entry or null
 // ---------- API ----------
 class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
-async function api(path, params = {}) {
+// GoatCounter allows 4 API requests per second, and the browser sends a CORS pre-check
+// before each request, so requests go out one at a time with a gap, and a 429 is retried.
+let queue = Promise.resolve();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function api(path, params = {}) {
+  const run = queue.then(() => request(path, params));
+  queue = run.catch(() => {}).then(() => sleep(600));
+  return run;
+}
+
+async function request(path, params) {
   const url = new URL(API + path);
   for (const [k, v] of Object.entries(params)) {
     if (Array.isArray(v)) v.forEach((x) => url.searchParams.append(k, x));
     else if (v !== undefined) url.searchParams.set(k, v);
   }
-  let res;
-  try {
-    res = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}` } });
-  } catch (e) {
-    throw new ApiError(0, "Could not reach GoatCounter. Check your connection.");
+  for (let attempt = 0; ; attempt++) {
+    let res;
+    try {
+      res = await fetch(url, { headers: { Authorization: `Bearer ${apiKey}` } });
+    } catch (e) {
+      throw new ApiError(0, "Could not reach GoatCounter. Check your connection.");
+    }
+    if (res.status === 429 && attempt < 4) {
+      const wait = Number(res.headers.get("Retry-After")) || 0;
+      await sleep(Math.max(wait * 1000, 1500 * (attempt + 1)));
+      continue;
+    }
+    if (res.status === 401) throw new ApiError(401, "This API key was not accepted.");
+    if (res.status === 403) throw new ApiError(403, "This API key may not read statistics. Create a key with the “Read statistics” permission.");
+    if (res.status === 429) throw new ApiError(429, "GoatCounter is busy (too many requests). Wait a minute and try again.");
+    if (!res.ok) throw new ApiError(res.status, `GoatCounter returned an error (${res.status}).`);
+    return res.json();
   }
-  if (res.status === 401) throw new ApiError(401, "This API key was not accepted.");
-  if (res.status === 403) throw new ApiError(403, "This API key may not read statistics. Create a key with the “Read statistics” permission.");
-  if (res.status === 429) throw new ApiError(429, "Too many requests. Wait a minute and press Refresh.");
-  if (!res.ok) throw new ApiError(res.status, `GoatCounter returned an error (${res.status}).`);
-  return res.json();
 }
 
 function range() {
@@ -201,6 +220,7 @@ async function loadAll() {
 
 // ---------- Gate ----------
 function showGate(msg = "") {
+  $("boot").hidden = true;
   $("dash").hidden = true; $("gate").hidden = false;
   $("gate-error").textContent = msg; $("key").focus();
 }
@@ -229,6 +249,7 @@ $("signout").onclick = () => {
 
 // ---------- Dashboard ----------
 function openDash() {
+  $("boot").hidden = true;
   $("gate").hidden = true; $("dash").hidden = false;
   render();
 }
