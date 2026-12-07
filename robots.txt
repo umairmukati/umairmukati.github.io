@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /stats/
 
 # Sitemap location
 Sitemap: https://umairmukati.github.io/sitemap.xml
